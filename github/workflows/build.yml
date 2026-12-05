@@ -1,0 +1,36 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.5
+
+      - name: Check native libraries
+        run: |
+          echo "Native libs in jniLibs:"
+          find app/src/main/jniLibs -name '*.so' | sort || true
+          if [ -z "$(find app/src/main/jniLibs -name '*.so')" ]; then
+            echo "::warning::В app/src/main/jniLibs нет .so — APK соберётся, но игра не запустится."
+          fi
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SourceLauncher-debug
+          path: app/build/outputs/apk/debug/*.apk

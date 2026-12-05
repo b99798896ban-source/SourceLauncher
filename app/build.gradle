@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    // JNI-имена в движке привязаны к пакету com.valvesoftware / org.libsdl.app — не менять!
+    namespace 'com.valvesoftware.source'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.valvesoftware.source'
+        minSdk 21
+        // targetSdk 28 оставлен намеренно: старый доступ к /sdcard (папка с игрой) работает без SAF.
+        targetSdk 28
+        versionCode 100
+        versionName '2.0-css'
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    packaging {
+        // Движок берёт библиотеки по пути nativeLibraryDir, поэтому они должны распаковываться на диск.
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    // Файл extras_dir.vpk большой, сжимать его не нужно.
+    androidResources {
+        noCompress 'vpk'
+    }
+}
