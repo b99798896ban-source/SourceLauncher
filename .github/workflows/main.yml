@@ -5,7 +5,64 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  native:
+    name: Engine libs (${{ matrix.abi }})
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: armeabi-v7a
+            android: armeabi-v7a-hard
+            extra: ""
+            experimental: false
+          - abi: arm64-v8a
+            android: aarch64
+            extra: "-8"
+            experimental: true
+    steps:
+      - name: Get engine sources
+        run: git clone --recursive --depth 1 https://github.com/nillerusr/source-engine engine
+
+      - name: Get Android NDK r10e
+        working-directory: engine
+        run: |
+          wget -q https://dl.google.com/android/repository/android-ndk-r10e-linux-x86_64.zip
+          unzip -q android-ndk-r10e-linux-x86_64.zip
+
+      - name: Configure
+        working-directory: engine
+        run: |
+          export ANDROID_NDK_HOME=$PWD/android-ndk-r10e/
+          export NDK_HOME=$PWD/android-ndk-r10e/
+          python3 waf configure -T release --android=${{ matrix.android }},4.9,21 --togles --disable-warns --build-games=cstrike ${{ matrix.extra }}
+
+      - name: Build
+        working-directory: engine
+        run: python3 waf build
+
+      - name: Install into folder
+        working-directory: engine
+        run: python3 waf install --destdir=$PWD/../out
+
+      - name: Collect libraries
+        run: |
+          mkdir -p native
+          find out -name '*.so' | while read f; do cp "$f" native/; done
+          echo "Собрано:"
+          ls -la native
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.abi }}
+          path: native
+
+  apk:
+    name: Build APK
+    needs: native
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +79,23 @@ jobs:
           DIR=$(dirname "$FILE")
           echo "Проект найден в: $DIR"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Download engine libraries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: native
+
+      - name: Put libraries into APK project
+        run: |
+          for d in native/native-*; do
+            [ -d "$d" ] || continue
+            abi="${d#native/native-}"
+            mkdir -p "${{ steps.find.outputs.dir }}/app/src/main/jniLibs/$abi"
+            cp "$d"/*.so "${{ steps.find.outputs.dir }}/app/src/main/jniLibs/$abi/" || true
+          done
+          echo "Библиотеки в APK:"
+          find "${{ steps.find.outputs.dir }}/app/src/main/jniLibs" -name '*.so' | sort
 
       - uses: actions/setup-java@v4
         with:
